@@ -1,3 +1,8 @@
+
+----1.1.0----
+Adds a second sensor to UI be compatible with server release 1.2.0
+----1.0.0----
+MVP release
 # temp
 
 A new Flutter project.
