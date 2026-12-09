@@ -2,6 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
+
+class SensorReading {
+    final String sensorId;
+    final double tempC;
+    SensorReading({required this.sensorId, required this.tempC});
+}
 void main() {
   runApp(const MyApp());
 }
@@ -13,12 +19,12 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'St Thomas Temperature App',
+      title: 'Home Temperature App',
       theme: ThemeData(
         
         colorScheme: .fromSeed(seedColor: Colors.deepOrange),
       ),
-      home: const MyHomePage(title: 'Office Temperature'),
+      home: const MyHomePage(title: 'Home Temperature'),
     );
   }
 }
@@ -42,23 +48,25 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  
-  double? _tempC;
+
+  Map<String, SensorReading> _readingsById = {};
   bool _isFahrenheit = false;
   bool _isLoading = true;
   String? _errorMessage;
   DateTime? _lastUpdated;
   
-  String _formatTemperature() {
+  String _formatTemperature(String sensorId) {
     if (_isLoading) return 'Loading...';
     if (_errorMessage != null) return _errorMessage!;
-    if (_tempC == null) return '--';
+    
+    final double? tempC = _readingsById[sensorId]?.tempC;
+    if (tempC == null) return '--';
 
     if (_isFahrenheit) {
-      final double tempF = (_tempC! * 9 / 5) + 32;
+      final double tempF = (tempC * 9 / 5) + 32;
       return "${tempF.toStringAsFixed(1)} °F";
     } else {
-      return "${_tempC!.toStringAsFixed(1)} °C";
+      return "${tempC.toStringAsFixed(1)} °C";
     }
   }
 
@@ -76,23 +84,65 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
-    });
-    
+    });    
+
     try {
       final response = await http.get(
-        Uri.parse("http://10.0.0.120:5000/temperature"),
+        Uri.parse("http://100.78.154.36:5000/temperature"),
       );
 
       if (response.statusCode != 200) {
         throw Exception('HTTP ${response.statusCode}');
       }
-
+     
       final Map<String, dynamic> data = jsonDecode(response.body);
-      final double tempC = (data['temp_c'] as num).toDouble();
+      
+      // test data for 2 sensors
+      // const String mockJson = '''
+      // {
+      //   "sensors": [
+      //     {"sensor_id": "inside", "temp_c": 89.5, "timestamp": "2026-12-09T10:00:00Z"},
+      //     {"sensor_id": "outside", "temp_c": 3.2, "timestamp": "2026-12-09T10:00:00Z"}
+      //   ]
+      // }
+      // ''';
+      // // Decode the JSON text into a String-keyed map.
+      // final Map<String, dynamic> data = jsonDecode(mockJson) as Map<String, dynamic>;
 
+      // Extract the raw 'sensors' JSON array as a List.      
+      final List<dynamic> sensors = data['sensors'] as List<dynamic>;
+            
+      // Create an empty typed list to collect parsed SensorReading objects.
+      final List<SensorReading> readings =[];
+
+      // Loop through each raw sensor object in the JSON array.
+      for (final item in sensors) {
+        final Map<String, dynamic> entry = item as Map<String, dynamic>;
+        
+        // Construct a strongly typed SensorReading from the map fields.
+        final reading = SensorReading(
+          sensorId: entry['sensor_id'] as String, 
+          tempC: (entry['temp_c'] as num).toDouble(),
+        );
+
+        // Add the parsed object to our typed list.
+        readings.add(reading);
+      }
+      // Index the list into a map keyed by sensorId (e.g., "inside", "outside") for fast lookup.
+      final Map<String, SensorReading> readingsById = {
+        for (final reading in readings) reading.sensorId: reading,
+      };
+      // debugPrint('readingsById keys: ${readingsById.keys.toList()}');
+      // debugPrint('inside tempC: ${readingsById['inside']?.tempC}');
+      // debugPrint('outside tempC: ${readingsById['outside']?.tempC}');
+
+      setState(() {
+        _readingsById = readingsById;
+      });
+      
       if (!mounted) return;
       setState(() {
-        _tempC = tempC;
+        _readingsById = readingsById;
         _lastUpdated = DateTime.now();
         _isLoading = false;
       });
@@ -142,15 +192,19 @@ class _MyHomePageState extends State<MyHomePage> {
                             
                   mainAxisAlignment: .center,
                   children: [
-                    // Static label above the reading
-                    const Text('Temperature Reading'),
-                    
-                    // Vertical spacing between label and temperature readout
+                    // Inside sensor readout                    
+                    const Text('Inside Temperature'),
                     const SizedBox(height: 8),
-
-                    // Dynamic temperature display (shows loading, error, °C, or °F)           
                     Text(
-                      _formatTemperature(),
+                      _formatTemperature('inside'),
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+
+                    const SizedBox(height: 16),
+                    const Text('Outside Temperature'),
+                    const SizedBox(height: 8),
+                    Text(
+                      _formatTemperature('outside'),
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
 
